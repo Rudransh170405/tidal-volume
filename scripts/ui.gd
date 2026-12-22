@@ -161,13 +161,16 @@ func say(who: String, line: String, extra := 0.0) -> void:
 	var next := 0.0
 	var dur := 1.1 + line.length() * 0.058 + extra
 	while t < dur and id == _said:
+		if mode in ["read", "card"]:      # E belongs to the page now. The line waits until it's put down
+			await get_tree().process_frame
+			continue
 		if not get_tree().paused:
 			t += get_process_delta_time()
 			sub.visible_characters = int(t * 42.0)
 			if v[0] != "" and t > next and sub.visible_characters < total:
 				next = t + randf_range(0.10, 0.17)
 				Sfx.any("voice_" + v[0], 6, null, -9)
-		if _skip and t > 0.3:
+		if _skip and t > 0.3 and not mode in ["choose", "hold"]:
 			_skip = false
 			if sub.visible_characters < total:
 				t = maxf(t, total / 42.0)
@@ -232,6 +235,7 @@ func read(body: String, handwritten := false) -> void:
 	while not _skip:
 		await get_tree().process_frame
 	page.visible = false
+	_skip = false                    # used up: it mustn't also skip the line that was waiting
 	mode = ""
 
 ## Typewritten statement on black. [s]struck[/s] text is Nell editing the record.

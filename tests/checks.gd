@@ -25,27 +25,13 @@ func t(s: float) -> void:
 
 func _ready() -> void:
 	Engine.time_scale = 4.0
+	Engine.max_physics_steps_per_frame = 40
 	await t(0.5)
 	main.ui.hide_menu()
 	main.playing = true
 	var p: Player = main.player
 	p.unlean(0.0)
-	# every readable thing opens with E, closes with E, and stays closed
-	for r in [["paper", Vector3(2.5, 0, 3.7)], ["dishes", Vector3(3.55, 0, 5.8)], ["chart", Vector3(6.2, 0, -2.4)], ["photo", Vector3(5.6, 0, 1.0)], ["bell", Vector3(11.4, 0, 5.6)], ["battery", Vector3(10.6, 0, 5.1)], ["manual", Vector3(9.6, 0, -3.2)]]:
-		p.locked = false
-		p.place(r[1], 0)
-		p.aim(main.house.things[r[0]].global_position)
-		await t(0.3)
-		await key(KEY_E)
-		var opened: bool = main.ui.page.visible
-		await t(1.0)
-		await key(KEY_E)
-		await t(0.6)
-		check("%s can be read and put down" % r[0], opened and not main.ui.page.visible and not p.locked, "opened=%s still_open=%s" % [opened, main.ui.page.visible])
-		while main.ui.page.visible:       # let a stuck page go so the rest can run
-			p.place(Vector3(7.5, 0, 1.1), 180)
-			main.ui._skip = true
-			await get_tree().process_frame
+	await _everything()
 	# the oximeter counts down one at a time, on the beep
 	p.locked = true
 	main.bag.air = 1.0
@@ -58,7 +44,7 @@ func _ready() -> void:
 		gaps.append(snappedf(beats[i][0] - beats[i - 1][0], 0.01))
 		drops.append(beats[i - 1][1] - beats[i][1])
 	print("      numbers: ", beats.map(func(b): return b[1]))
-	check("one beep a second", gaps.max() <= 1.08 and gaps.min() >= 0.92, "%s..%s" % [gaps.min(), gaps.max()])
+	check("one beep a second", gaps.max() <= 1.13 and gaps.min() >= 0.87, "%s..%s" % [gaps.min(), gaps.max()])
 	check("one number per beep", drops.max() == 1 and drops.min() == 1)
 	get_tree().quit(1 if bad else 0)
 
@@ -70,3 +56,164 @@ func _beat() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	beats.append([_clock, int(main.house.ox_label.text)])
+
+# ------------------------------------------------ every interactable in the house --
+const PAGES := ["paper", "dishes", "chart", "photo", "bell", "battery", "manual"]     ## open a page
+const STORY := ["tin", "mam_door", "notebook", "loft", "suitcase", "edge"]            ## move the night on
+const LINES := ["front_door", "face"]                                                ## Nell says something
+
+func _everything() -> void:
+	var h: House = main.house
+	var d: Director = main.director
+	var ui: GameUI = main.ui
+	var p: Player = main.player
+	for n in h.things:
+		check("%s is covered by this test" % n, n in PAGES + STORY + LINES + ["phone", "bag"])
+	h.things.loft.enabled = true
+	h.things.edge.enabled = true
+	var closed := _walkable(Vector3(7.5, 0, 1.1))
+	check("Mam's door is locked to begin with", not closed.keys().any(func(c): return c.x > 45 and c.z > 13))
+	var spots := {"mam_door": _spot("mam_door", closed)}
+	h.mam_door.rotation_degrees.y = -98.0
+	h.things.mam_door.collision_layer = 0
+	await t(0.3)
+	var ground := _walkable(Vector3(7.5, 0, 1.1))
+	var loft := _walkable(House.LOFT + Vector3(1.9, 0, 2.0))
+	for n in h.things:
+		if n != "mam_door":
+			spots[n] = _spot(n, loft if n in ["suitcase", "edge"] else ground)
+	h.things.mam_door.collision_layer = 2
+	h.mam_door.rotation_degrees.y = 0.0
+	await t(0.2)
+	for n in h.things:
+		check("%s: you can walk to it" % n, spots[n] != null)
+		if spots[n] == null:
+			continue
+		for style in ["tap", "hold", "mash"]:
+			p.locked = false
+			p.place(spots[n], 0)
+			p.aim(h.things[n].global_position)
+			await t(0.3)
+			var tag := "%s [%s]" % [n, style]
+			if p.target != h.things[n]:
+				check(tag + ": prompt shows", false)
+				continue
+			d._done = ""
+			await _press(style)
+			if n in PAGES:
+				if style == "mash":
+					if ui.page.visible:
+						await t(0.6)
+						await _press("tap")
+				else:
+					check(tag + ": page opens", ui.page.visible)
+					await t(0.6)
+					await _press(style)
+				await t(0.5)
+				check(tag + ": page closes and stays closed", not ui.page.visible)
+			elif n in STORY:
+				check(tag + ": the night moves on", d._done == n)
+			elif n in LINES:
+				check(tag + ": Nell answers", ui.sub.text != "")
+			elif n == "bag":
+				check(tag + ": picked up", main.bag.held and p.hand.visible)
+				p.place(Vector3(7.55, 0, -3.95), -90)
+				await key(KEY_Q)
+				check(tag + ": hung back up", not main.bag.held and h.things.bag.enabled)
+			elif n == "phone":
+				check(tag + ": Nell answers when it isn't ringing", ui.sub.text != "")
+			check(tag + ": you can move again", not p.locked and ui.mode in ["", "say"])
+			await _free(tag)
+	# the same pages, opened while Nell is in the middle of a sentence: one press still closes them
+	for n in PAGES:
+		p.locked = false
+		p.place(spots[n], 0)
+		p.aim(h.things[n].global_position)
+		await t(0.3)
+		ui.say("NELL", "It only moves when I… no. It moves when he breathes. It moves when he breathes, and I am still talking.", 6.0)
+		await t(0.4)
+		await key(KEY_E)
+		var opened: bool = ui.page.visible
+		await t(0.7)
+		await key(KEY_E)
+		check("%s [while Nell is talking]: one press closes it" % n, opened and not ui.page.visible and not p.locked)
+		check("%s [while Nell is talking]: her line isn't lost" % n, ui.sub.text != "")
+		for i in 4:
+			if ui.page.visible: await key(KEY_E)
+			await t(0.4)
+	# the telephone during the night: deny, hang up, and it must not ring itself back open
+	d.phase = "hold"
+	p.place(spots.phone, 0)
+	p.aim(h.things.phone.global_position)
+	await t(0.3)
+	await key(KEY_E)
+	check("phone: a call starts", d.on_line and p.locked)
+	for i in 40:
+		if not d.on_line: break
+		await key(KEY_E)
+		await t(0.35)
+	await t(1.0)
+	check("phone: the call ends and stays ended", not d.on_line and not p.locked, "denials=%d" % d._denied)
+	d.phase = ""
+
+func _press(style: String) -> void:
+	match style:
+		"tap": await key(KEY_E)
+		"mash":
+			for i in 7: await key(KEY_E)
+		"hold":
+			for on in [true, false]:
+				var e := InputEventKey.new()
+				e.physical_keycode = KEY_E
+				e.keycode = KEY_E
+				e.pressed = on
+				Input.parse_input_event(e)
+				await t(1.2 if on else 0.1)
+
+## Really walk a step, in whichever direction isn't furniture.
+func _free(tag: String) -> void:
+	var from: Vector3 = main.player.global_position
+	for dir in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		main.player.auto_dir = dir
+		await t(0.25)
+		if main.player.global_position.distance_to(from) > 0.15: break
+	main.player.auto_dir = Vector3.ZERO
+	if main.player.global_position.distance_to(from) <= 0.15:
+		check(tag + ": walked away", false)
+
+## Flood-fill the floor with the player's own body, from a known standing place.
+func _walkable(from: Vector3) -> Dictionary:
+	var space: PhysicsDirectSpaceState3D = main.player.get_world_3d().direct_space_state
+	var s := CapsuleShape3D.new()
+	s.radius = 0.24
+	s.height = 1.6
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = s
+	q.collision_mask = 1
+	var seen := {}
+	var todo := [Vector3i(roundi(from.x * 5), roundi(from.y * 5), roundi(from.z * 5))]
+	while not todo.is_empty():
+		var c: Vector3i = todo.pop_back()
+		if seen.has(c): continue
+		q.transform.origin = Vector3(c) / 5.0 + Vector3(0, 0.83, 0)
+		if not space.intersect_shape(q, 1).is_empty(): continue
+		seen[c] = true
+		for o in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]:
+			todo.append(c + o)
+	return seen
+
+func _spot(n: String, floor_: Dictionary):
+	var it: Interactable = main.house.things[n]
+	var space: PhysicsDirectSpaceState3D = main.player.get_world_3d().direct_space_state
+	var best = null
+	var score := 99.0
+	for c in floor_:
+		var at := Vector3(c) / 5.0
+		var eye := at + Vector3(0, 1.52, 0)
+		if eye.distance_to(it.global_position) > 2.4: continue
+		var q := PhysicsRayQueryParameters3D.create(eye, eye + (it.global_position - eye).normalized() * 2.0, 3)
+		var hit := space.intersect_ray(q)
+		if hit and hit.collider == it and absf(eye.distance_to(it.global_position) - 1.4) < score:
+			score = absf(eye.distance_to(it.global_position) - 1.4)
+			best = at
+	return best

@@ -95,6 +95,13 @@ func title() -> void:
 	s.anchor_top = 0.30
 	s.modulate = Color(GameUI.PAPER, 0.62)
 	ui.root.add_child(s)
+	var v := Label.new()
+	v.name = "TitleVersion"
+	v.text = "v" + str(ProjectSettings.get_setting("application/config/version"))
+	v.modulate = Color(GameUI.PAPER, 0.35)
+	v.anchor_left = 0.935
+	v.anchor_top = 0.94
+	ui.root.add_child(v)
 	_title_menu()
 
 func _since() -> String:
@@ -116,7 +123,7 @@ func _title_menu() -> void:
 
 func _begin() -> void:
 	ui.hide_menu()
-	for n in ["TitleText", "TitleSub"]:
+	for n in ["TitleText", "TitleSub", "TitleVersion"]:
 		ui.root.get_node(n).queue_free()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	playing = true

@@ -57,7 +57,7 @@ The scene is assembled in code when the game starts, so the editor's 3D view of 
 godot --headless --fixed-fps 60 --path . -- --autoplay=speak
 ```
 
-Endings are `speak`, `wait` and `lie`. Append `,deny`, `,fail`, `,twice`, `,at:loft`, `,at:final` or `,shots`. Exit code 0 means that ending was reached by actually walking and pressing keys. `--autoplay=checks` runs the small regression checks (reading, the oximeter count). Debug builds only; it never touches your save.
+Endings are `speak`, `wait` and `lie`. Append `,deny`, `,fail`, `,twice`, `,at:loft`, `,at:final` or `,shots`. Exit code 0 means that ending was reached by actually walking and pressing keys. `--autoplay=checks` runs checks on every interactable in the house (reachable, tapped, held, mashed, and while someone is talking) and the oximeter count. Debug builds only; it never touches your save.
 
 ## Credits
 
