@@ -208,3 +208,4 @@ func _process(dt: float) -> void:
 	if ui.mode != "hold":
 		ui.prompt.text = "E   " + player.target.prompt if player.target else ""
 	ui.dot.visible = playing and not player.locked
+	ui.hint.visible = playing and not player.locked and bag.held

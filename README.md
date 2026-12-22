@@ -22,7 +22,7 @@ Wear headphones.
 | **Squeeze the bag** (hold, release when full) | left mouse or Space | right trigger |
 | Interact / ask / continue | E | A |
 | Torch | F | Y |
-| Hang the bag up | Q | B |
+| Put the bag down | Q anywhere, or E on its hook | B, or A on its hook |
 | Choose a line | W / S + E, or 1–3 | left stick + A |
 | Pause | Esc | Start |
 

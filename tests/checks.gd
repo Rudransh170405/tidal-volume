@@ -116,10 +116,10 @@ func _everything() -> void:
 			elif n in LINES:
 				check(tag + ": Nell answers", ui.sub.text != "")
 			elif n == "bag":
+				if style == "mash" and not main.bag.held: await key(KEY_E)
 				check(tag + ": picked up", main.bag.held and p.hand.visible)
-				p.place(Vector3(7.55, 0, -3.95), -90)
-				await key(KEY_Q)
-				check(tag + ": hung back up", not main.bag.held and h.things.bag.enabled)
+				await key(KEY_E)
+				check(tag + ": E on the hook puts it back", not main.bag.held and not p.hand.visible)
 			elif n == "phone":
 				check(tag + ": Nell answers when it isn't ringing", ui.sub.text != "")
 			check(tag + ": you can move again", not p.locked and ui.mode in ["", "say"])
@@ -141,6 +141,7 @@ func _everything() -> void:
 		for i in 4:
 			if ui.page.visible: await key(KEY_E)
 			await t(0.4)
+	await _hands(spots.bag)
 	# the telephone during the night: deny, hang up, and it must not ring itself back open
 	d.phase = "hold"
 	p.place(spots.phone, 0)
@@ -155,6 +156,39 @@ func _everything() -> void:
 	await t(1.0)
 	check("phone: the call ends and stays ended", not d.on_line and not p.locked, "denials=%d" % d._denied)
 	d.phase = ""
+
+## The bag is the only thing Nell ever carries. Every way of letting go of it has to work, every time.
+func _hands(at: Vector3) -> void:
+	var p: Player = main.player
+	var b: Bag = main.bag
+	var ways := ["E on the hook", "Q", "Q in the hall", "walking out of reach", "Q in mid-squeeze", "Q while Nell is talking", "E while Nell is talking"]
+	for w in ways:
+		var ok := true
+		for i in 3:
+			p.locked = false
+			p.place(at, 0)
+			p.aim(main.house.things.bag.global_position)
+			await t(0.3)
+			await key(KEY_E)
+			ok = ok and b.held and p.hand.visible and main.ui.hint.visible
+			if "talking" in w: main.ui.say("NELL", "In. And out. One every five seconds. I've done it before.", 4.0)
+			if "hall" in w: p.place(Vector3(7.5, 0, 0.8), 0)
+			if "squeeze" in w:
+				Input.action_press("squeeze")
+				await t(0.5)
+				ok = ok and b.pressure > 0.2
+			if "reach" in w: p.place(Vector3(10.5, 0, 0.8), 0)
+			elif w.begins_with("E"): await key(KEY_E)
+			else: await key(KEY_Q)
+			await t(0.4)
+			ok = ok and not b.held and not p.hand.visible and not main.ui.hint.visible
+			var g := b.given                    # empty hands can't squeeze
+			Input.action_press("squeeze")
+			await t(0.9)
+			Input.action_release("squeeze")
+			await t(0.2)
+			ok = ok and b.given == g and b.pressure == 0.0
+		check("the bag can be put down: %s" % w, ok, "x3")
 
 func _press(style: String) -> void:
 	match style:

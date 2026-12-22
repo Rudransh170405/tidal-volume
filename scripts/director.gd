@@ -44,7 +44,7 @@ func say(who: String, s: String, extra := 0.0) -> void:
 func take_bag() -> void:
 	bag.held = true
 	player.hand.visible = true
-	house.things.bag.enabled = false
+	house.things.bag.prompt = "hang the bag up"
 	Sfx.play("refill", null, -8)
 
 func drop_bag(why := "") -> void:
@@ -53,7 +53,7 @@ func drop_bag(why := "") -> void:
 	bag.held = false
 	bag.pressure = 0.0
 	player.hand.visible = false
-	house.things.bag.enabled = true
+	house.things.bag.prompt = "take the bag"
 	Sfx.play("door", house.hook, -14, 1.7)
 	if why:
 		ui.say("NELL", why)
@@ -76,7 +76,9 @@ func _ready() -> void:
 	var th: Dictionary = {}
 	await get_tree().process_frame
 	th = house.things
-	th.bag.used.connect(take_bag)
+	th.bag.used.connect(func() -> void:
+		if bag.held: drop_bag()
+		else: take_bag())
 	th.phone.used.connect(_phone)
 	th.manual.used.connect(func() -> void: note("[b]VENTILATOR — PATIENT AT HOME[/b]\n\nTIDAL VOLUME: the amount of air moved in one breath.\n\nIN THE EVENT OF POWER FAILURE\nconnect the resuscitation bag to the tracheostomy tube.\nSqueeze for one second. Release fully. Let it refill.\nOne breath every five seconds.\n\nDo not stop until relieved by a trained person.\n\n[color=#803026]The patient may be awake.[/color]"))
 	th.chart.used.connect(func() -> void: note("[b]CARE CHART — I. MARSH[/b]\n\nTurned 22:00  [i]E.M.[/i]\nSuction 23:30  [i]E.M.[/i]\nEyes: open, no response  [i]E.M.[/i]\nEyes: open, no response  [i]E.M.[/i]\nEyes: open, no response  [i]E.M.[/i]\nEyes: open, no response  [i]E.M.[/i]\n\nEvery line for nine years is in the same hand. The pen has gone through the paper at \"no\"."))

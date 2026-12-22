@@ -24,6 +24,7 @@ var obj := Label.new()
 var prompt := Label.new()
 var sat := Label.new()
 var dot := Label.new()
+var hint := Label.new()
 var choice_box := VBoxContainer.new()
 var page := Panel.new()
 var page_text := RichTextLabel.new()
@@ -66,6 +67,11 @@ func _ready() -> void:
 	_put(sat, 0.86, 0.05, 0.965, 0.13)
 	sat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sat.add_theme_font_size_override("font_size", 34)
+	_put(hint, 0.70, 0.93, 0.965, 0.98)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.add_theme_font_size_override("font_size", 17)
+	hint.modulate = Color(PAPER, 0.5)
+	hint.text = "Q   put the bag down"
 	_put(choice_box, 0.22, 0.60, 0.78, 0.79)
 	choice_box.alignment = BoxContainer.ALIGNMENT_END
 	black.color = Color.BLACK
