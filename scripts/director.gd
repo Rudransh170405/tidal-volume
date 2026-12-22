@@ -140,7 +140,7 @@ func pick_up() -> void:
 	on_line = true
 	player.locked = true
 	bag.floor_air = 0.16
-	bag.drain = 0.3
+	bag.drain = 0.3334
 	Sfx.play("pickup", null, -4)
 	Sfx.loop("line", "line", null, -20)
 	player.aim(Vector3(13.5, 1.0, 0.3))
@@ -297,7 +297,7 @@ func night() -> void:
 	Sfx.play("power_down", null, 0)
 	house.power(false)
 	await t(2.6)
-	bag.drain = 0.6
+	bag.drain = 0.5
 	bag.floor_air = 0.3
 	player.locked = false
 	player.torch.set_meta("have", true)
@@ -590,7 +590,7 @@ func finale(again: bool) -> void:
 	walker.reveal(true)
 	house.handset_off(true)
 	await ui.fade(0.0, 2.0)
-	bag.drain = 0.55
+	bag.drain = 0.5
 	take_bag()
 	player.locked = false
 	ui.objective("")
@@ -713,7 +713,7 @@ func _end_speak() -> void:
 		take_bag()
 	Sfx.loop("line", "line", null, -18)
 	bag.locked = false
-	bag.drain = 0.35
+	bag.drain = 0.3334
 	bag.floor_air = 0.3
 	bag.air = maxf(bag.air, 0.5)
 	var f := ivo.face()

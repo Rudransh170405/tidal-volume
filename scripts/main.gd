@@ -66,7 +66,7 @@ func _ready() -> void:
 	title()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autoplay") and OS.is_debug_build():
-			var t: Node = load("res://tests/autoplay.gd").new()
+			var t: Node = load("res://tests/%s.gd" % ("checks" if a.ends_with("=checks") else "autoplay")).new()
 			t.main = self
 			t.plan = a.get_slice("=", 1)
 			add_child(t)

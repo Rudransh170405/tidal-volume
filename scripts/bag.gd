@@ -19,9 +19,25 @@ var refill := 1.0
 var given := 0                ## proper breaths this run
 var _spent := false
 var _beat := 0.0
+var _roll := 0.0
+var shown := 99
 
+## What the oximeter says. It falls by one, on the beep, once a second: 99, 98, 97...
 func sat() -> int:
-	return int(round(68 + 31 * pow(air, 0.7)))
+	return shown
+
+func _true_sat() -> float:
+	return 99.0 - LAST * (1.0 - air)
+
+## Up quickly as a breath goes in; down only on the beep, unless it has a lot to catch up.
+func _count(dt: float, beep: bool) -> void:
+	var want := _true_sat()
+	_roll -= dt
+	if beep and want < shown - 0.02:
+		shown -= 1
+	elif _roll <= 0.0 and (want >= shown + 1.0 or want < shown - 2.5):
+		shown += 1 if want > shown else -1
+		_roll = 0.1
 
 func _process(dt: float) -> void:
 	if drain > 0.0:
@@ -45,11 +61,15 @@ func _process(dt: float) -> void:
 			_spent = true
 	else:
 		pressure = maxf(0.0, pressure - dt * 3.0)
+	var beep := false
 	if air > 0.0 and drain > 0.0:
 		_beat -= dt
 		if _beat <= 0.0:
-			_beat = lerpf(0.62, 1.15, air)
-			beeped.emit(lerpf(0.62, 1.0, air))
+			_beat += 1.0              # not "= 1.0": that would drift off the count
+			beep = true
+	_count(dt, beep)
+	if beep:
+		beeped.emit(lerpf(0.62, 1.0, air))
 
 signal beeped(pitch: float)
 

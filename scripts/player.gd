@@ -10,6 +10,7 @@ var hand := Node3D.new()            ## view model holding the bag
 var bag_mesh: Node3D
 var target: Interactable
 var auto_dir := Vector3.ZERO        ## the test harness walks with this
+var _fresh := false
 var _pitch := 0.0
 var _bob := 0.0
 var _stride := 0.0
@@ -110,8 +111,13 @@ func _process(dt: float) -> void:
 		Sfx.play("tick", null, -4)
 	torch.light_energy = move_toward(torch.light_energy, 0.55 if cam.top_level else 2.6, dt * 3.0)
 	_find()
-	if target and Input.is_action_just_pressed("interact"):
+	if target and _fresh and Input.is_action_just_pressed("interact"):
 		target.used.emit()
+	# the press that closes a page or ends a call must not also open the next one
+	if locked:
+		_fresh = false
+	elif not Input.is_action_pressed("interact"):
+		_fresh = true
 
 func _find() -> void:
 	target = null
