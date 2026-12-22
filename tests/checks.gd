@@ -35,6 +35,7 @@ func _ready() -> void:
 	# the oximeter counts down one at a time, on the beep
 	p.locked = true
 	main.bag.air = 1.0
+	main.bag.shown = 99            # settled, not still climbing from the last check
 	main.bag.drain = 1.0
 	main.bag.beeped.connect(func(_x: float) -> void: _beat.call_deferred())
 	await t(33.0)
@@ -58,8 +59,10 @@ func _beat() -> void:
 	beats.append([_clock, int(main.house.ox_label.text)])
 
 # ------------------------------------------------ every interactable in the house --
-const PAGES := ["paper", "dishes", "chart", "photo", "bell", "battery", "manual"]     ## open a page
+const PAGES := ["paper", "dishes", "chart", "photo", "bell", "battery", "manual", "letter", "awards", "pills"]     ## open a page
 const STORY := ["tin", "mam_door", "notebook", "loft", "suitcase", "edge"]            ## move the night on
+const ROOMS := ["old_room", "front_room", "bathroom"]                                ## doors that open in chapter 5
+const TORN := ["page_1", "page_2", "page_3"]
 const LINES := ["front_door", "face"]                                                ## Nell says something
 
 func _everything() -> void:
@@ -68,28 +71,36 @@ func _everything() -> void:
 	var ui: GameUI = main.ui
 	var p: Player = main.player
 	for n in h.things:
-		check("%s is covered by this test" % n, n in PAGES + STORY + LINES + ["phone", "bag"])
+		check("%s is covered by this test" % n, n in PAGES + STORY + LINES + ROOMS + TORN + ["phone", "bag"])
 	h.things.loft.enabled = true
 	h.things.edge.enabled = true
 	var closed := _walkable(Vector3(7.5, 0, 1.1))
 	check("Mam's door is locked to begin with", not closed.keys().any(func(c): return c.x > 45 and c.z > 13))
 	var spots := {"mam_door": _spot("mam_door", closed)}
-	h.mam_door.rotation_degrees.y = -98.0
-	h.things.mam_door.collision_layer = 0
+	for n in ROOMS:
+		spots[n] = _spot(n, closed)
+		check("%s: locked until its chapter" % n, spots[n] != null and h.things[n].collision_layer == 2)
+	for n in TORN: h.show_page(n, true)
+	for n in h.leaves:
+		h.leaves[n][0].rotation_degrees.y = h.leaves[n][1]
+		h.things[n].collision_layer = 0
 	await t(0.3)
 	var ground := _walkable(Vector3(7.5, 0, 1.1))
 	var loft := _walkable(House.LOFT + Vector3(1.9, 0, 2.0))
 	for n in h.things:
-		if n != "mam_door":
+		if not h.leaves.has(n):
 			spots[n] = _spot(n, loft if n in ["suitcase", "edge"] else ground)
-	h.things.mam_door.collision_layer = 2
-	h.mam_door.rotation_degrees.y = 0.0
+	for n in h.leaves:
+		h.things[n].collision_layer = 2
+		h.leaves[n][0].rotation_degrees.y = 0.0
 	await t(0.2)
 	for n in h.things:
 		check("%s: you can walk to it" % n, spots[n] != null)
 		if spots[n] == null:
 			continue
 		for style in ["tap", "hold", "mash"]:
+			if n in TORN: continue                      # picked up once, below
+			d.goal = n if n in STORY else ""
 			p.locked = false
 			p.place(spots[n], 0)
 			p.aim(h.things[n].global_position)
@@ -113,7 +124,7 @@ func _everything() -> void:
 				check(tag + ": page closes and stays closed", not ui.page.visible)
 			elif n in STORY:
 				check(tag + ": the night moves on", d._done == n)
-			elif n in LINES:
+			elif n in LINES + ROOMS:
 				check(tag + ": Nell answers", ui.sub.text != "")
 			elif n == "bag":
 				if style == "mash" and not main.bag.held: await key(KEY_E)
@@ -142,6 +153,58 @@ func _everything() -> void:
 			if ui.page.visible: await key(KEY_E)
 			await t(0.4)
 	await _hands(spots.bag)
+	d.goal = ""
+	# chapter 5: every door opens, every page can be read and put down
+	d.phase = "pages"
+	for i in 3:
+		p.place(spots[ROOMS[i]], 0)
+		p.aim(h.things[ROOMS[i]].global_position)
+		await t(0.3)
+		await key(KEY_E)
+		await t(1.6)
+		check("%s: opens" % ROOMS[i], h.things[ROOMS[i]].collision_layer == 0)
+		p.place(spots[TORN[i]], 0)
+		p.aim(h.things[TORN[i]].global_position)
+		await t(0.3)
+		await key(KEY_E)
+		var open_: bool = ui.page.visible
+		await t(0.6)
+		await key(KEY_E)
+		check("%s: read, put down, counted" % TORN[i], open_ and not ui.page.visible and TORN[i] in d._found)
+		await t(4.0)
+	d.phase = ""
+	await t(10.0)
+	# cover his eyes: pushes it back from the bedside, and has to recharge
+	d.phase = "hall"
+	d.busy = false
+	main.walker.reveal(true)
+	main.walker.reset(11.0)
+	p.locked = false
+	p.place(Vector3(7.55, 0, -3.95), 0)
+	p.aim(h.things.face.global_position)
+	await t(0.3)
+	check("covering his eyes is offered from the bedside", p.target == h.things.face and p.target.prompt == "cover his eyes")
+	await key(KEY_E)
+	await t(4.0)
+	check("it slides back towards the ladder", absf(main.walker.x - 7.2) < 0.05 and not p.locked, "x=%.1f" % main.walker.x)
+	p.aim(h.things.face.global_position)
+	await key(KEY_E)
+	await t(2.0)
+	check("not again until he's had five breaths", absf(main.walker.x - 7.2) < 0.05)
+	main.walker.reveal(false)
+	# lie on the telephone as often as you like before finding the key: the kitchen must stay
+	for i in 8:
+		p.locked = false
+		d._deny()
+		for j in 60:
+			if ui.mode == "choose": ui.picked = 0
+			else: ui._skip = true
+			await t(0.1)
+			if j > 5 and not d.on_line: break
+	check("eight lies never wall up the key", not h.parts.kitchen_plug.visible, "gone=%s" % [d._gone])
+	d.phase = ""
+	await t(10.0)
+	State.lies = 0
 	# the telephone during the night: deny, hang up, and it must not ring itself back open
 	d.phase = "hold"
 	p.place(spots.phone, 0)

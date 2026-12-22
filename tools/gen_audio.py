@@ -97,5 +97,32 @@ def main():
     for tt in (0, .33, .66):
         b = (lp(nz(.2), 700) * np.exp(-t_(.2) * 34) * 3 + np.sin(2 * np.pi * 110 * t_(.2)) * np.exp(-t_(.2) * 25)); k = int(tt * SR); kn[k:k + len(b)] += b
     save("knock", room(kn, 1.0, .45, 1800), .9)
+def scares():
+    """Version 2. Its own generator, so the sounds above stay bit-for-bit the same."""
+    global rng
+    rng = np.random.default_rng(3)
+    d = 1.6; t = t_(d); n = len(t)
+    vib = 1 + .05 * np.sin(2 * np.pi * 31 * t) + .03 * lp(nz(d), 60) * 6
+    src = sum(2 * ((np.cumsum(f * vib * (1 + .5 * np.exp(-t * 9) - .22 * t)) / SR) % 1) - 1 for f in (410, 433, 617, 652))
+    x = np.tanh((bp(src, 700, 1500) + .8 * bp(src, 2300, 3900) + .9 * bp(nz(d), 1200, 5200)) * 2.2)
+    hit = np.sin(2 * np.pi * np.cumsum(95 * np.exp(-t * 5) + 32) / SR) * np.exp(-t * 3.5) * 1.6
+    save("scream", room((x + hit) * env(n, (0, 0), (.006, 1), (.9, .8), (d, 0)), 1.6, .45, 4000), .92, .002)
+    d = 2.6; t = t_(d)
+    st = sum(np.sin(2 * np.pi * f * t + 2 * np.sin(2 * np.pi * 6.3 * t)) for f in (932, 988, 1397, 1480, 2093)) * np.exp(-t * 2.2)
+    save("sting", room(st + 5 * np.sin(2 * np.pi * 49 * t) * np.exp(-t * 3) + 2 * bp(nz(d), 900, 4000) * np.exp(-t * 12), 1.8, .5, 3000), .85, .003)
+    x = np.zeros(int(SR * 1.8))
+    for k in range(26):
+        a = int(SR * rng.random() ** 1.8 * 1.3); f = rng.uniform(1500, 6200); b = np.sin(2 * np.pi * f * t_(.25)) * np.exp(-t_(.25) * rng.uniform(14, 40)) + bp(nz(.25), 2000, 8000) * np.exp(-t_(.25) * 45)
+        x[a:a + len(b)] += b * rng.uniform(.3, 1)
+    save("crash", room(x, .8, .4, 5000), .9, .002)
+    d = 5.5; t = t_(d); save("thunder", room(lp(nz(d), 150, 3) * env(len(t), (0, 0), (.05, 1), (.5, .5), (.9, .9), (d, 0)) * 3 + lp(nz(d), 900) * np.exp(-t * 5), 2, .5, 600), .9)
+    d = 6; save("static", loop(hp(nz(d), 900) * .5 + bp(nz(d) * (rng.random(int(SR * d)) < .01), 500, 4000) * 2 + .4 * np.sin(2 * np.pi * 50 * t_(d)), .6), .3, 0)
+    d = 7; x = np.zeros(int(SR * d))
+    for k in range(17):
+        a = int(rng.random() * (d - .5) * SR); f = rng.uniform(700, 1500); tt = t_(.22); b = np.sin(2 * np.pi * np.cumsum(f * (1 + 1.2 * np.exp(-tt * 30))) / SR) * np.exp(-tt * 22); x[a:a + len(b)] += b
+    save("drip", loop(room(x, 1.2, .5, 3000)[:int(SR * d)], .5), .35, 0)
+    d = .9; t = t_(d); save("slam", room(np.sin(2 * np.pi * np.cumsum(85 * np.exp(-t * 6)) / SR) * np.exp(-t * 7) * 2 + lp(nz(d), 1600) * np.exp(-t * 30) * 2, 1.2, .5, 1200), .95, .002)
+    d = 2.2; n = int(SR * d); w = bp(nz(d), 1500, 5200) * np.abs(lp(nz(d), 7)) * env(n, (0, 0), (.3, 1), (1.7, .8), (d, 0)); save("whisper", w, .5)
+
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True); main(); print(len(os.listdir(OUT)), "sounds")
+    os.makedirs(OUT, exist_ok=True); main(); scares(); print(len(os.listdir(OUT)), "sounds")

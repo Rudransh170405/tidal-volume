@@ -16,7 +16,8 @@ var floor_air := 0.0
 var air := 1.0
 var pressure := 0.0
 var refill := 1.0
-var given := 0                ## proper breaths this run
+var given := 0.0              ## breaths this run, by volume: two half breaths count as one
+var lie := 0.0                ## seconds the display shows something it shouldn't
 var _spent := false
 var _beat := 0.0
 var _roll := 0.0
@@ -40,6 +41,7 @@ func _count(dt: float, beep: bool) -> void:
 		_roll = 0.1
 
 func _process(dt: float) -> void:
+	lie = maxf(0.0, lie - dt)
 	if drain > 0.0:
 		var was := air
 		air = maxf(floor_air if was >= floor_air else was, air - dt * drain / LAST)
@@ -80,7 +82,6 @@ func _deliver(over: bool) -> void:
 	if v < 0.08:
 		return
 	air = minf(1.0, air + (GIVE * v if not over else GIVE * 0.3))
-	if v > 0.55 and not over:
-		given += 1
+	given += v if not over else 0.4
 	Sfx.play("overpressure" if over else "refill", null, -6)
 	breath.emit(v, over)

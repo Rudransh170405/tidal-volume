@@ -32,6 +32,8 @@ var menu := VBoxContainer.new()
 var menu_back := ColorRect.new()
 var _cap_t := 0.0
 var _obj_t := 0.0
+var _obj_base := ""
+var progress := Callable()     ## returns e.g. "breaths 4 of 13", shown under the objective
 var _tw: Tween
 
 func _ready() -> void:
@@ -55,7 +57,11 @@ func _ready() -> void:
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.add_theme_font_size_override("font_size", 19)
 	cap.modulate = Color(0.62, 0.70, 0.70, 0)
-	_put(obj, 0.035, 0.05, 0.6, 0.12)
+	_put(obj, 0.035, 0.05, 0.30, 0.30)
+	obj.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	obj.add_theme_font_size_override("font_size", 20)
+	obj.add_theme_constant_override("outline_size", 7)
+	obj.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	obj.modulate = Color(PAPER, 0)
 	_put(prompt, 0.3, 0.55, 0.7, 0.60)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -67,7 +73,7 @@ func _ready() -> void:
 	_put(sat, 0.86, 0.05, 0.965, 0.13)
 	sat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sat.add_theme_font_size_override("font_size", 34)
-	_put(hint, 0.70, 0.93, 0.965, 0.98)
+	_put(hint, 0.50, 0.93, 0.965, 0.98)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.add_theme_font_size_override("font_size", 17)
 	hint.modulate = Color(PAPER, 0.5)
@@ -98,7 +104,7 @@ func _ready() -> void:
 	menu_back.color = Color(0, 0, 0, 0.72)
 	_put(menu_back, 0, 0, 1, 1)
 	menu_back.visible = false
-	_put(menu, 0.09, 0.44, 0.45, 0.92)
+	_put(menu, 0.09, 0.40, 0.75, 0.95)
 	menu.add_theme_constant_override("separation", 8)
 	menu.visible = false
 
@@ -188,13 +194,32 @@ func say(who: String, line: String, extra := 0.0) -> void:
 		if mode == "say":
 			mode = ""
 
+## "3.  MAM'S ROOM", briefly, over the game.
+func chapter(s: String) -> void:
+	var l := Label.new()
+	l.text = s
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_constant_override("outline_size", 12)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_put(l, 0.1, 0.28, 0.9, 0.40)
+	l.modulate = Color(PAPER, 0)
+	var tw := create_tween()
+	tw.tween_property(l, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(1.8)
+	tw.tween_property(l, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(l.queue_free)
+	await wait(0.6)
+
 func caption(s: String) -> void:
 	cap.text = "[ %s ]" % s
 	_cap_t = 2.6
 
 func objective(s: String) -> void:
-	obj.text = s
-	_obj_t = 9.0
+	_obj_t = 6.0
+	_obj_base = s
+	progress = Callable()
+	if s: Sfx.play("pencil", null, -12)
 
 func choose(opts: Array) -> int:
 	options = opts
@@ -224,6 +249,8 @@ func choose(opts: Array) -> int:
 func read(body: String, handwritten := false) -> void:
 	for k in ["normal", "bold", "italics"]:
 		page_text.add_theme_font_override(k + "_font", pen if handwritten else type)
+	if handwritten:                  # the pen has no bold: press harder, in red
+		body = body.replace("[b]", "[color=#8a2418]").replace("[/b]", "[/color]")
 	page_text.text = body + "\n\n[center][color=#6b6250]E[/color][/center]"
 	page.visible = true
 	var size := 34 if handwritten else 22
@@ -287,7 +314,10 @@ func _process(dt: float) -> void:
 	_cap_t -= dt
 	_obj_t -= dt
 	cap.modulate.a = clampf(_cap_t, 0, 0.9)
-	obj.modulate.a = clampf(_obj_t, 0, 0.8)
+	# the objective never disappears; it only dims
+	obj.modulate = Color(PAPER, clampf(_obj_t * 0.2, 0.62, 1.0)) if _obj_t < 5.0 else Color(1, 0.86, 0.55)
+	obj.text = obj.get_meta("lie") if obj.has_meta("lie") else _obj_base + ("\n" + str(progress.call()) if progress.is_valid() else "")
+	hint.text = hint.get_meta("lie") if hint.has_meta("lie") else "Q   put the bag down        Tab   what I know"
 
 func _unhandled_input(e: InputEvent) -> void:
 	if get_tree().paused:

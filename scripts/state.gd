@@ -5,7 +5,8 @@ const PATH := "user://record.json"
 
 var save := {
 	"runs": 0, "ending": "", "endings": [], "put_down_at": 0,
-	"sens": 1.0, "volume": 0.9, "gamma": 1.0, "show_sat": true, "warned": false,
+	"sens": 1.0, "volume": 0.9, "gamma": 1.0, "show_sat": true, "warned2": false,
+	"guide": true, "scares": true,
 }
 
 # this run only
@@ -17,9 +18,9 @@ var persist := true
 
 const KEYS := {
 	"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-	"interact": [KEY_E, KEY_ENTER], "torch": [KEY_F], "drop": [KEY_Q], "pause": [KEY_ESCAPE], "squeeze": [KEY_SPACE],
+	"interact": [KEY_E, KEY_ENTER], "torch": [KEY_F], "journal": [KEY_TAB, KEY_J], "drop": [KEY_Q], "pause": [KEY_ESCAPE], "squeeze": [KEY_SPACE],
 }
-const PAD := {"interact": JOY_BUTTON_A, "torch": JOY_BUTTON_Y, "drop": JOY_BUTTON_B, "pause": JOY_BUTTON_START}
+const PAD := {"interact": JOY_BUTTON_A, "torch": JOY_BUTTON_Y, "drop": JOY_BUTTON_B, "journal": JOY_BUTTON_X, "pause": JOY_BUTTON_START}
 const AXES := {
 	"fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 	"look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0], "look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0],

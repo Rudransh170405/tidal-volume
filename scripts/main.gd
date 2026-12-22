@@ -13,6 +13,9 @@ var hose := Hose.new()
 var ui := GameUI.new()
 var board := Letterboard.new()
 var director := Director.new()
+var hud := Hud.new()
+var scares := Scares.new()
+var shake := 0.0
 var post := ShaderMaterial.new()
 var env := Environment.new()
 var playing := false
@@ -56,6 +59,12 @@ func _ready() -> void:
 	board.pen = ui.pen
 	ui.root.add_child(board)
 	ui.root.move_child(board, 2)
+	hud.m = self
+	hud.font = ui.type
+	ui.root.add_child(hud)
+	ui.root.move_child(hud, 2)
+	scares.m = self
+	add_child(scares)
 	bag.breath.connect(func(v: float, _over: bool) -> void:
 		ivo.chest = minf(1.0, v)
 		Sfx.play("exhale", ivo.stoma(), -8)
@@ -85,6 +94,7 @@ func title() -> void:
 	h.text = "TIDAL VOLUME"
 	h.add_theme_font_size_override("font_size", 66)
 	h.modulate = GameUI.PAPER
+	h.z_index = 1
 	h.name = "TitleText"
 	ui.root.add_child(h)
 	h.anchor_left = 0.09
@@ -116,10 +126,31 @@ func _since() -> String:
 	return "You put the bag down %s ago.\nHe doesn't have %s." % [t, "that long"] if t else ""
 
 func _title_menu() -> void:
-	ui.show_menu([
-		["Begin" if not State.again() else "Give the statement again", _begin],
+	var items := [["Begin" if not State.again() else "Play again from the start", _begin]]
+	if State.again():
+		items.append(["The last minute: choose another ending", _last_minute])
+		items.append(["Endings  (%d of 3)" % State.save.endings.size(), _endings])
+	items.append_array([
 		["Settings", func() -> void: _settings(_title_menu, false)],
 		["Put the bag down", _quit]])
+	ui.show_menu(items)
+
+func _last_minute() -> void:
+	director.start_at = "final"
+	_begin()
+
+## What you've found, and how to find the rest.
+func _endings() -> void:
+	var out := []
+	for e in Director.ENDINGS:
+		var got: bool = e[0] in State.save.endings
+		var l := Label.new()
+		l.text = "%s\n    %s" % [e[1] if got else "Not found yet", e[2] if got else "How: " + e[3]]
+		l.modulate = GameUI.PAPER if got else Color(GameUI.PAPER, 0.62)
+		l.add_theme_font_size_override("font_size", 19)
+		out.append(l)
+	out.append(["Back", _title_menu])
+	ui.show_menu(out, true)
 
 func _begin() -> void:
 	ui.hide_menu()
@@ -133,11 +164,17 @@ func _settings(back: Callable, dim: bool) -> void:
 	var sat := ["Oxygen number on screen: %s" % ("on" if State.save.show_sat else "off"), func() -> void:
 		State.save.show_sat = not State.save.show_sat
 		_settings(back, dim)]
+	var flip := func(label: String, key: String) -> Array:
+		return ["%s: %s" % [label, "on" if State.save[key] else "off"], func() -> void:
+			State.save[key] = not State.save[key]
+			_settings(back, dim)]
 	ui.show_menu([
 		ui.slider("Mouse", "sens", 0.2, 3.0, func() -> void: pass),
 		ui.slider("Volume", "volume", 0.0, 1.0, func() -> void: Sfx.set_volume(State.save.volume)),
 		ui.slider("Brightness", "gamma", 0.7, 1.8, func() -> void: pass),
 		sat,
+		flip.call("Markers showing where to go", "guide"),
+		flip.call("Jump scares", "scares"),
 		["Fullscreen", func() -> void:
 			var w := get_window()
 			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN],
@@ -190,10 +227,12 @@ func _process(dt: float) -> void:
 	hose.a = ivo.stoma()
 	hose.b = player.bag_mesh.to_global(Vector3(-0.16, -0.045, 0)) if player.hand.visible else house.hook
 	house.parts.blanket.scale.y = 1.0 + ivo.chest * 0.22
-	house.ox_label.text = "%d" % bag.sat() if bag.air > 0.0 else "--"
+	house.ox_label.text = "NELL" if bag.lie > 0.0 else ("%d" % bag.sat() if bag.air > 0.0 else "--")
 	house.ox_label.modulate = Color(0.35, 1.0, 0.5) if bag.air > 0.3 else Color(1.0, 0.3, 0.2)
 	ui.sat.visible = playing and State.save.show_sat and bag.drain > 0.0
-	ui.sat.text = "%d%%" % bag.sat()
+	ui.sat.text = "N E L L" if bag.lie > 0.0 else "%d%%" % bag.sat()
+	player.cam.h_offset = randf_range(-1, 1) * 0.02 * shake
+	player.cam.v_offset = randf_range(-1, 1) * 0.02 * shake
 	ui.sat.modulate = Color(0.6, 0.85, 0.66, 0.55).lerp(Color(1.0, 0.25, 0.18, 1.0), smoothstep(0.6, 0.15, bag.air))
 	var near := 0.0
 	if walker.shown:

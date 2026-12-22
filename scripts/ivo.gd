@@ -49,6 +49,9 @@ func _ready() -> void:
 		pivot.add_child(lid)
 		_lids.append(lid)
 
+## Nell's hand over his eyes.
+var covered := false
+
 func face() -> Vector3:
 	return bust.to_global(Vector3(0, -0.005, 0.09))
 
@@ -66,7 +69,7 @@ func blink(n: int, gap := 0.34) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	_lid = move_toward(_lid, openness * (1.0 - _shut), dt * 9.0)
+	_lid = move_toward(_lid, (0.0 if covered else openness) * (1.0 - _shut), dt * 9.0)
 	chest = move_toward(chest, 0.0, dt * 0.5)
 	for l in _lids:
 		l.rotation.x = lerpf(deg_to_rad(96), deg_to_rad(18), _lid)

@@ -16,6 +16,8 @@ var phone_light: OmniLight3D
 var ox_label: Label3D
 var clock_label: Label3D
 var mam_door: Node3D
+var leaves := {}              ## closed doors, by thing name -> [leaf, open angle]
+var tv: OmniLight3D
 var handset: Node3D
 var hook := Vector3(8.02, 0.98, -4.0)
 var _mats := {}
@@ -130,19 +132,20 @@ func _ready() -> void:
 	var paper := mat("wallpaper", 0.8)
 	var dark := mat("wood", 0.9)
 	# shells
-	for r in [[0, 0, 14, 2.2, "carpet"], [5, -5, 10, 0, "boards"], [0, 2.2, 5, 7, "tiles"], [9, 2.2, 14, 7, "boards"]]:
+	for r in [[0, 0, 14, 2.2, "carpet"], [5, -5, 10, 0, "boards"], [0, 2.2, 5, 7, "tiles"], [9, 2.2, 14, 7, "boards"],
+			[0, -5, 5, 0, "boards"], [10, -5, 14, 0, "carpet"], [5, 2.2, 9, 7, "tiles"]]:
 		var c := Vector3((r[0] + r[2]) / 2.0, 0, (r[1] + r[3]) / 2.0)
 		var s := Vector3(r[2] - r[0], 0.1, r[3] - r[1])
 		box(c + Vector3(0, -0.05, 0), s, mat(r[4], 0.8))
-		if r[4] != "carpet":
+		if r[1] != 0:
 			box(c + Vector3(0, H + 0.05, 0), s, mat("plaster", 0.5))
 	# hall ceiling leaves a square hole at the ladder
 	box(Vector3(7.9, H + 0.05, 1.1), Vector3(12.2, 0.1, 2.2), mat("plaster", 0.5))
 	box(Vector3(0.25, H + 0.05, 1.1), Vector3(0.5, 0.1, 2.2), mat("plaster", 0.5))
 	for z in [0.35, 1.85]:
 		box(Vector3(1.15, H + 0.05, z), Vector3(1.3, 0.1, 0.7), mat("plaster", 0.5))
-	wall(0, 14, 0, [7.5], paper)
-	wall(0, 14, 2.2, [2.5, 11.5], paper)
+	wall(0, 14, 0, [2.5, 7.5, 12.0], paper)
+	wall(0, 14, 2.2, [2.5, 7.0, 11.5], paper)
 	wall(0, 2.2, 0, [], paper, true)
 	wall(0, 2.2, 14, [], paper, true)
 	var room := mat("plaster", 0.6, Color(0.80, 0.86, 0.82))
@@ -157,8 +160,13 @@ func _ready() -> void:
 	wall(9, 14, 7, [], mam)
 	wall(2.2, 7, 9, [], mam, true)
 	wall(2.2, 7, 14, [], mam, true)
+	wall(0, 5, -5, [], mat("plaster", 0.6, Color(0.55, 0.66, 0.80)))
+	wall(-5, 0, 0, [], mat("plaster", 0.6, Color(0.55, 0.66, 0.80)), true)
+	wall(10, 14, -5, [], mat("wallpaper", 0.6, Color(1.0, 0.86, 0.62)))
+	wall(-5, 0, 14, [], mat("wallpaper", 0.6, Color(1.0, 0.86, 0.62)), true)
+	wall(5, 9, 7, [], mat("tiles", 1.2))
 	for z in [0.075, 2.125]:                         # skirting and dado, both sides of the hall
-		for seg in ([[0, 6.98], [8.02, 14]] if z < 1 else [[0, 1.98], [3.02, 10.98], [12.02, 14]]):
+		for seg in ([[0, 1.98], [3.02, 6.98], [8.02, 11.48], [12.52, 14]] if z < 1 else [[0, 1.98], [3.02, 6.48], [7.52, 10.98], [12.02, 14]]):
 			for yh in [[0.08, 0.16], [0.95, 0.05]]:
 				box(Vector3((seg[0] + seg[1]) / 2.0, yh[0], z), Vector3(seg[1] - seg[0], yh[1], 0.04), dark, false)
 	_ivo_room(dark)
@@ -166,6 +174,9 @@ func _ready() -> void:
 	_kitchen(dark)
 	_mam_room(dark)
 	_loft(dark)
+	_old_room(dark)
+	_front_room(dark)
+	_bathroom(dark)
 
 func _leaf(hinge: Vector3, yaw: float) -> Node3D:
 	var n := Node3D.new()
@@ -381,8 +392,7 @@ func _solid(n: Node3D, on: bool) -> void:
 		c.disabled = not on
 
 func _mam_room(dark: Material) -> void:
-	mam_door = _leaf(Vector3(11.02, 0, 2.2), 0)
-	thing("mam_door", Vector3(11.5, 1.1, 2.12), Vector3(0.9, 2.0, 0.2), "Mam's room")
+	mam_door = _door("mam_door", Vector3(11.02, 0, 2.2), -98.0, "Mam's room")
 	box(Vector3(13.0, 0.35, 5.8), Vector3(1.5, 0.5, 2.1), mat("cloth", 1.2, Color(0.85, 0.72, 0.70)))
 	box(Vector3(13.0, 0.75, 6.88), Vector3(1.6, 1.1, 0.08), dark)
 	# stripped bed; if she says Mam is asleep, there is a shape in it
@@ -462,15 +472,112 @@ func erase(n: String) -> void:
 			if n == "window":
 				window_light.visible = false
 
+func lightning() -> void:
+	_flash = 1.3
+	Sfx.play("thunder", null, -2)
+
 func power(on: bool) -> void:
 	ceiling_lamp.visible = on
 	parts.vent_screen.visible = on
 
-func open_mam() -> void:
-	things.mam_door.enabled = false
-	things.mam_door.collision_layer = 0
-	Sfx.play("creak", Vector3(11.5, 1, 2.2))
-	create_tween().tween_property(mam_door, "rotation_degrees:y", -98.0, 1.4).set_trans(Tween.TRANS_SINE)
+func open(n: String) -> void:
+	var it: Interactable = things[n]
+	if it.collision_layer == 0:
+		return
+	it.enabled = false
+	it.collision_layer = 0
+	Sfx.play("creak", it.global_position)
+	create_tween().tween_property(leaves[n][0], "rotation_degrees:y", leaves[n][1], 1.2).set_trans(Tween.TRANS_SINE)
+
+func _door(n: String, hinge: Vector3, angle: float, prompt: String) -> Node3D:
+	var l := _leaf(hinge, 0)
+	leaves[n] = [l, angle]
+	thing(n, hinge + Vector3(0.48, 1.1, 0.08 if angle > 0 else -0.08), Vector3(0.9, 2.0, 0.2), prompt)
+	return l
+
+## His room before. Nobody has slept here for nine years and somebody still changes the sheets.
+func _old_room(dark: Material) -> void:
+	_door("old_room", Vector3(2.02, 0, 0), 98.0, "Ivo's old room")
+	box(Vector3(0.75, 0.3, -3.6), Vector3(1.0, 0.6, 2.0), mat("cloth", 1.4, Color(0.42, 0.52, 0.72)))
+	box(Vector3(0.75, 0.66, -4.3), Vector3(0.7, 0.14, 0.4), mat("cloth", 2))
+	box(Vector3(4.55, 0.74, -3.6), Vector3(0.7, 0.05, 1.4), dark)
+	for z in [-4.2, -3.0]:
+		box(Vector3(4.55, 0.36, z), Vector3(0.6, 0.72, 0.05), dark, false)
+	box(Vector3(4.5, 0.79, -3.9), Vector3(0.3, 0.05, 0.4), mat("", 1, Color(0.2, 0.22, 0.25)), false)
+	box(Vector3(3.95, 0.25, -3.6), Vector3(0.4, 0.5, 0.4), dark)
+	box(Vector3(2.6, 1.0, -4.66), Vector3(1.2, 2.0, 0.55), dark)
+	box(Vector3(2.6, 1.0, -4.37), Vector3(0.02, 1.9, 0.02), mat("metal"), false)
+	for b in [[3.7, 0.2, -0.6, 0.4], [4.3, 0.22, -0.55, 0.44], [4.0, 0.58, -0.58, 0.34]]:
+		box(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[3], 0.42), mat("cloth", 1, Color(0.55, 0.42, 0.28)))
+		text("LONDON", Vector3(b[0], b[1], b[2] - 0.215), 180, 70, Color(0.12, 0.08, 0.06))
+	for o in [[0.07, 1.7, -2.6, Color(0.55, 0.2, 0.18)], [0.07, 1.6, -1.7, Color(0.16, 0.3, 0.42)]]:
+		box(Vector3(o[0], o[1], o[2]), Vector3(0.01, 0.8, 0.56), mat("cloth", 1, o[3]), false)
+	thing("letter", Vector3(4.5, 0.86, -3.25), Vector3(0.45, 0.2, 0.4), "a letter")
+	box(Vector3(4.5, 0.77, -3.25), Vector3(0.21, 0.004, 0.3), mat("cloth", 2, Color(1, 0.98, 0.9)), false)
+	_page("page_1", Vector3(0.75, 0.61, -3.2), "a torn page")
+	light(Vector3(2.5, 2.2, -2.5), Color(0.42, 0.55, 0.85), 0.30, 4.6)
+
+## The best room. It's about her.
+func _front_room(dark: Material) -> void:
+	_door("front_room", Vector3(11.52, 0, 0), 98.0, "front room")
+	var sofa := mat("cloth", 1.2, Color(0.48, 0.30, 0.24))
+	box(Vector3(12.0, 0.24, -2.9), Vector3(1.9, 0.48, 0.8), sofa)
+	box(Vector3(12.0, 0.62, -2.52), Vector3(1.9, 0.6, 0.2), sofa)
+	for x in [11.0, 13.0]:
+		box(Vector3(x, 0.4, -2.85), Vector3(0.18, 0.6, 0.8), sofa)
+	box(Vector3(12.0, 0.28, -4.65), Vector3(1.1, 0.56, 0.5), dark)
+	box(Vector3(12.0, 0.88, -4.68), Vector3(0.82, 0.62, 0.46), mat("", 1, Color(0.09, 0.09, 0.10)))
+	parts["tv"] = box(Vector3(12.0, 0.90, -4.445), Vector3(0.62, 0.46, 0.01), _glow(Color(0.60, 0.70, 0.78), 1.3), false)
+	parts["tv"].visible = false
+	tv = light(Vector3(12.0, 1.0, -4.0), Color(0.6, 0.75, 0.95), 1.1, 4.5, true)
+	tv.visible = false
+	box(Vector3(10.35, 0.55, -2.6), Vector3(0.45, 1.1, 1.8), dark)
+	for i in 6:
+		cyl(Vector3(10.35, 1.2 + 0.03 * (i % 3), -3.3 + i * 0.28), 0.045, 0.18 + 0.06 * (i % 3), mat("metal", 1, Color(1.0, 0.78, 0.36)), self, 0.06)
+	for z in [-3.2, -2.6, -2.0]:
+		box(Vector3(10.08, 1.85, z), Vector3(0.02, 0.44, 0.36), mat("wood", 2), false)
+		box(Vector3(10.095, 1.85, z), Vector3(0.01, 0.36, 0.28), mat("cloth", 3, Color(0.95, 0.92, 0.8)), false)
+	thing("awards", Vector3(10.42, 1.3, -2.9), Vector3(0.5, 0.45, 0.9), "her awards")
+	_page("page_2", Vector3(12.3, 0.49, -3.0), "a torn page")
+	light(Vector3(12, 2.2, -1.6), Color(0.75, 0.62, 0.45), 0.20, 4.2)
+
+func _bathroom(dark: Material) -> void:
+	_door("bathroom", Vector3(6.52, 0, 2.2), -98.0, "bathroom")
+	var white := mat("plaster", 1.4, Color(1.25, 1.27, 1.22))
+	box(Vector3(5.45, 0.1, 5.8), Vector3(0.8, 0.2, 1.9), white)
+	for o in [[5.09, 5.8, 0.08, 1.9], [5.81, 5.8, 0.08, 1.9], [5.45, 4.89, 0.8, 0.08], [5.45, 6.71, 0.8, 0.08]]:
+		box(Vector3(o[0], 0.32, o[1]), Vector3(o[2], 0.64, o[3]), white)
+	box(Vector3(5.45, 0.50, 5.8), Vector3(0.66, 0.01, 1.76), mat("", 1, Color(0.03, 0.045, 0.045)), false)
+	box(Vector3(8.65, 0.45, 4.2), Vector3(0.5, 0.9, 0.6), white)
+	var mir := StandardMaterial3D.new()
+	mir.albedo_color = Color(0.12, 0.15, 0.16)
+	mir.roughness = 0.12
+	mir.metallic = 0.6
+	box(Vector3(8.92, 1.6, 4.2), Vector3(0.02, 0.7, 0.55), mir, false)
+	box(Vector3(7.4, 0.22, 6.5), Vector3(0.4, 0.44, 0.5), white)
+	box(Vector3(7.4, 0.65, 6.82), Vector3(0.46, 0.4, 0.2), white)
+	_page("page_3", Vector3(7.4, 0.86, 6.8), "a torn page")
+	box(Vector3(8.7, 0.95, 4.35), Vector3(0.07, 0.1, 0.07), mat("", 1, Color(0.55, 0.30, 0.10)), false)
+	thing("pills", Vector3(8.68, 1.0, 4.35), Vector3(0.3, 0.3, 0.3), "Mam's tablets")
+	light(Vector3(7, 2.2, 4.6), Color(0.50, 0.72, 0.66), 0.26, 4.6)
+
+## Mam's torn-out pages. They only turn up once Nell has admitted there are any.
+func _page(n: String, at: Vector3, prompt: String) -> void:
+	thing(n, at + Vector3(0, 0.08, 0), Vector3(0.5, 0.22, 0.5), prompt)
+	var q := box(at, Vector3(0.2, 0.006, 0.28), mat("cloth", 3, Color(1.0, 0.97, 0.86)), false)
+	q.rotation_degrees.y = 17
+	parts[n] = q
+	show_page(n, false)
+
+func show_page(n: String, on: bool) -> void:
+	parts[n].visible = on
+	things[n].enabled = on
+
+func tv_on(on: bool) -> void:
+	parts.tv.visible = on
+	tv.visible = on
+	if on: Sfx.loop("static", "static", Vector3(12, 1, -4.4), -4)
+	else: Sfx.stop("static", 0.05)
 
 func handset_off(off: bool) -> void:
 	handset.position = Vector3(13.32, 0.30, 0.66) if off else Vector3(13.55, 0.875, 0.31)
@@ -484,4 +591,6 @@ func _process(dt: float) -> void:
 	_flash -= dt                      # distant sheet lightning: slow swell, never a strobe
 	if _flash < 0.0:
 		_flash = randf_range(14, 30)
+	if tv.visible:
+		tv.light_energy = 1.0 + 0.25 * sin(_t * 9.0) * sin(_t * 4.1)
 	window_light.light_energy = 0.4 + 1.5 * smoothstep(0.0, 0.5, _flash) * smoothstep(1.4, 0.5, _flash)

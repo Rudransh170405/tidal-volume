@@ -1,7 +1,7 @@
 class_name Walker
 extends Node3D
 ## It has no breath of its own. It borrows. Each breath given to Ivo moves it, by that much and
-## no more; between breaths it is a statue. It has never once turned to look at you.
+## no more; between breaths it is a statue. It never turns to look at you, until the last minute.
 
 signal reached
 signal touched
@@ -16,6 +16,7 @@ var active := false
 var shown := false
 var steps := 0
 var player: Player
+var watching := false         ## turned to face the player, once
 var _poses: Array[Node3D] = []
 var _busy := false
 var _queue := 0.0
@@ -34,6 +35,14 @@ func reveal(on: bool) -> void:
 	active = on
 	_settle()
 
+## Bedside defence: cover his eyes and it loses ground.
+func shove(metres: float) -> void:
+	_queue = 0.0
+	x = maxf(START, x - metres)
+	_grace = 1.0
+	_settle()
+	Sfx.any("step", 4, position, 0)
+
 func reset(at := START) -> void:
 	x = at
 	_queue = 0.0
@@ -43,7 +52,8 @@ func reset(at := START) -> void:
 func _settle() -> void:
 	visible = shown
 	position = Vector3(x, 0, lerpf(1.62, 1.05, smoothstep(10.5, END, x)))
-	var p := 3 if x > END - 0.7 else (0 if x < 3.4 else 1 + steps % 2)
+	rotation.y = PI if watching else PI / 2
+	var p := 3 if watching or x > END - 0.7 else (0 if x < 3.4 else 1 + steps % 2)
 	for i in 4:
 		_poses[i].visible = i == p
 
@@ -80,6 +90,6 @@ func _process(dt: float) -> void:
 	if not active or player == null:
 		return
 	var d := Vector2(player.global_position.x - x, player.global_position.z - position.z).length()
-	if d < 0.52 and _grace <= 0.0 and not player.locked:
+	if d < 0.44 and _grace <= 0.0 and not player.locked:
 		_grace = 3.0
 		touched.emit()

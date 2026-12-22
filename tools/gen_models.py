@@ -184,6 +184,25 @@ def fallen_col(v, n):
     c[(np.linalg.norm(v - FALLEN[0]["head"], axis=1) < .15) & (v[:, 2] > .72)] = V(.12, .09, .08)
     return c
 
+# ---------- what it looks like when it finally gets a mouth ------------------
+def scream_sdf(p):
+    s = sym(p)
+    q = p.copy(); q[..., 1] = np.where(p[..., 1] < -.03, -.03 + (p[..., 1] + .03) * .62, p[..., 1])   # jaw dragged down
+    d = head_sdf(q, mouth=False, gaunt=1.5) * .75
+    d = smax(d, -ell(s, V(.034, .012, .085), (.024, .020, .030)), .006)
+    d = smax(d, -ell(p, V(0, -.098, .085), (.034, .058, .050)), .006)
+    for x, k in ((-.021, .004), (-.008, -.003), (.006, .004), (.019, -.002)):      # skin that hasn't finished tearing
+        d = smin(d, cap(p, (x, -.040, .092), (x + k, -.155, .070), .0030, .0022), .005)
+    d = smin(d, cap(s, (0, -.10, -.02), (0, -.24, -.05), .036, .040), .03)
+    d = smin(d, cap(s, (0, -.27, -.05), (.17, -.30, -.07), .045, .036), .05)
+    return smin(d, ell(s, V(0, -.42, -.06), (.13, .17, .08)), .06)
+def scream_col(v, n):
+    c = np.tile(V(.60, .55, .52), (len(v), 1)) * (1 + .18 * noise(v, 34) + .08 * noise(v, 110, 2))[:, None]
+    x = np.abs(v[:, 0]); front = v[:, 2] > .02
+    c = blend(c, .97 * np.exp(-(((x - .034) / .024) ** 4 + ((v[:, 1] - .010) / .021) ** 4)) * front, (.01, .01, .01))
+    c = blend(c, .92 * np.exp(-((x / .036) ** 6 + ((v[:, 1] + .098) / .060) ** 6)) * front, (.10, .015, .02))
+    return c
+
 # ---------- first person: one hand, one bag ---------------------------------
 def hand_sdf(p):
     w = V(.035, -.045, .095)
@@ -230,6 +249,7 @@ def build(w):
     elif w == "nell": mesh(nell_sdf, (-.27, -.62, -.15), (.27, .18, .15), .0055, nell_col, w)
     elif w == "hand": mesh(hand_sdf, (-.09, -.26, -.08), (.12, .12, .35), .0038, hand_col, w)
     elif w == "bag": mesh(bag_sdf, (-.19, -.08, -.08), (.18, .08, .08), .0045, bag_col, w)
+    elif w == "scream": mesh(scream_sdf, (-.26, -.62, -.18), (.26, .16, .15), .0045, scream_col, w)
     elif w == "fallen": mesh(figure(*FALLEN, noisek=0)[0], (-.62, -.02, -1.1), (.85, .36, 1.05), .014, fallen_col, w)
     else:
         f, c = figure(*POSES[w])
@@ -238,4 +258,4 @@ def build(w):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for w in sys.argv[1:] or ["ivo", "nell", "hand", "bag", "fallen", *POSES]: build(w)
+    for w in sys.argv[1:] or ["ivo", "nell", "hand", "bag", "fallen", "scream", *POSES]: build(w)

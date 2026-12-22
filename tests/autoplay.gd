@@ -16,6 +16,7 @@ var _phase := ""
 var _stuck := 0.0
 var _old := Vector3.ZERO
 var _deny := false
+var _back := false
 var _shot := {}
 var _seen := {}
 var _fails := 0
@@ -30,18 +31,24 @@ func _ready() -> void:
 	Engine.time_scale = 5.0
 	Engine.max_physics_steps_per_frame = 40
 	await get_tree().create_timer(1.0).timeout
-	if shots: await snap("title")
-	for o in ["loft", "final"]:
+	if shots:
+		await snap("title2" if State.again() else "title")
+		if State.again():
+			main._endings()
+			await get_tree().create_timer(0.5).timeout
+			await snap("title_endings")
+			main._title_menu()
+	for o in ["pages", "loft", "final"]:
 		if "at:" + o in opt and not State.again(): main.director.start_at = o
 	main._begin()
 
 func room(p: Vector3) -> String:
 	if p.y > 10: return "loft"
-	if p.z < -0.02: return "ivo"
-	if p.z > 2.25: return "kitchen" if p.x < 5 else "mam"
+	if p.z < -0.02: return "old" if p.x < 5 else ("ivo" if p.x < 10 else "front")
+	if p.z > 2.25: return "kitchen" if p.x < 5 else ("bath" if p.x < 9 else "mam")
 	return "hall"
 
-const DOORS := {"ivo": [Vector3(7.5, 0, -0.75), Vector3(7.5, 0, 0.5)], "kitchen": [Vector3(2.5, 0, 3.0), Vector3(2.5, 0, 1.5)], "mam": [Vector3(11.5, 0, 3.0), Vector3(11.5, 0, 1.5)]}
+const DOORS := {"old": [Vector3(2.5, 0, -0.75), Vector3(2.5, 0, 0.5)], "front": [Vector3(12, 0, -0.75), Vector3(12, 0, 0.5)], "bath": [Vector3(7, 0, 3.0), Vector3(7, 0, 1.5)], "ivo": [Vector3(7.5, 0, -0.75), Vector3(7.5, 0, 0.5)], "kitchen": [Vector3(2.5, 0, 3.0), Vector3(2.5, 0, 1.5)], "mam": [Vector3(11.5, 0, 3.0), Vector3(11.5, 0, 1.5)]}
 
 func route(to: Vector3) -> Array:
 	var a := room(main.player.global_position)
@@ -95,10 +102,10 @@ func _process(dt: float) -> void:
 		_seen[ui.card_text.text] = true
 		log_("struck: " + ui.card_text.text.substr(8, 60))
 		_fails += 1
-	if d.phase == "over" or "statements on file" in ui.card_text.text:
+	if d.phase == "over" or "endings found" in ui.card_text.text:
 		var got := String(State.save.ending)
 		var ok := got == (want if want != "lie" else "saint")
-		log_("ENDING %s  denials %d  struck %d  %s" % [got, d._denied, _fails, "OK" if ok else "WRONG"])
+		log_("ENDING %s  denials %d  covers %d  scares %d  struck %d  %s" % [got, d._denied, d.covers, main.scares.count, _fails, "OK" if ok else "WRONG"])
 		set_process(false)
 		if "twice" in opt and ok and int(State.save.runs) < 2:
 			return            # let the title come back; main starts a fresh harness for the second telling
@@ -147,13 +154,18 @@ func _breathe(d: Director) -> void:
 	var bag: Bag = main.bag
 	if main.ui.mode == "blink": return
 	if d.phase == "final" and want == "wait":
-		Input.action_release("squeeze"); return
+		Input.action_release("squeeze")
+		if "hang" in opt and main.bag.held and not main.player.locked and ui_free(): press("drop")
+		return
 	if "fail" in opt and d.phase == "hall" and _fails == 0:
 		Input.action_release("squeeze"); return
 	if not bag.held:
 		Input.action_release("squeeze"); return
 	if bag.pressure >= 0.95 or bag._spent: Input.action_release("squeeze")
-	elif bag.pressure == 0.0 and bag.refill >= 1.0 and (bag.air < 0.86 or d.phase in ["learn", "hall", "return", "hold", "final"]) and not bag.locked: Input.action_press("squeeze")
+	elif bag.pressure == 0.0 and bag.refill >= 1.0 and (bag.air < 0.86 or d.phase in ["learn", "hall", "return", "hold", "final"] or _back) and not bag.locked: Input.action_press("squeeze")
+
+func ui_free() -> bool:
+	return main.ui.mode in ["", "say"]
 
 func _walk(d: Director, dt: float) -> void:
 	var p: Player = main.player
@@ -165,9 +177,15 @@ func _walk(d: Director, dt: float) -> void:
 	var g := d.goal
 	if d.phase == "final" and want == "lie": g = "phone"
 	# refill him before leaving, and run to deny it when it gets close
-	if d.phase in ["hold", "hall"] and main.walker.shown and main.walker.x > 9.6: _deny = true
-	if _deny and (main.walker.x < 3 or d.phase not in ["hold", "hall"]): _deny = false
-	if _deny: g = "phone"
+	if d.phase == "pages" and g == "" and d._pages_left(): g = d._pages_left()[0]
+	if _back and (main.bag.air > 0.93 and main.bag.held): _back = false
+	if main.bag.drain > 0.5 and not main.bag.held and main.bag.air < 0.42 and d.phase != "final" and not d.on_line: _back = true
+	if _back: g = "" if main.bag.held else "bag"
+	# from the bedside, cover his eyes; "deny" plans run to the telephone instead
+	_deny = main.walker.shown and main.walker.x > 9.0 and d.phase in ["hold", "hall", "return", "pages"] and not d.ringing and main.bag.held
+	if _deny and not _back:
+		if "deny" not in opt and main.bag.given >= d._cover_ready: g = "face"
+		elif main.walker.x > 10.6: g = "phone"
 	if g == "phone" and main.bag.held and main.bag.air < 0.85 and d.phase != "final" and not _deny: g = ""
 	if g == "" and not main.bag.held and d.phase not in ["loft", "final", ""]: g = "bag"
 	if g == "":
@@ -218,7 +236,13 @@ func _shots(d: Director) -> void:
 	if w.shown and w.x > 4.5 and w.x < 7.5: _look("04_hall_near", Vector3(w.x + 2.0, 0, 0.6), Vector3(w.x, 1.3, 1.6))
 	if d.phase == "errand" and main.player.global_position.z > 3: snap("05_kitchen" if main.player.global_position.x < 6 else "06_mam")
 	if ui.mode == "read": snap("07_read_" + d.phase)
+	if main.player.cam.get_child_count() > 4 and main.shake > 0.9: snap("21_face_" + d.phase)
+	if d.phase == "pages" and room(main.player.global_position) in ["old", "front", "bath"] and not main.player.locked and main.player.velocity.length() > 1.0: snap("22_" + room(main.player.global_position))
+	if d.phase == "hall" and d.tracker and main.bag.held and main.bag.pressure > 0.85: snap("23_hud")
+	if d.phase == "hall" and d.tracker and not main.bag.held and not main.player.locked: snap("24_marker")
+	if main.walker.watching and main.walker.shown and ui.black.modulate.a < 0.05: snap("25_watching")
 	if d.phase == "hold" and d._denied >= 2 and room(main.player.global_position) == "ivo": snap("16_erased")
+	if d.phase == "final" and d.tracker: _path_shots(d)
 	if d.phase == "loft" and State.facts.loft == 0 and main.player.position.y < 5: _look("17_moved_loft", Vector3(8.0, 0, -3.4), Vector3(6.3, 1.4, -1.35))
 	if d.phase == "final" and want == "wait" and State.clock == 180 and ui.mode == "choose": snap("18_wait_end")
 	if main.board.active: snap("08_board" if main.board.written == "" else ("09_board_col" if main.board.in_row else "10_board_row"))
@@ -230,6 +254,11 @@ func _shots(d: Director) -> void:
 		_seen[ui.page_text.text] = true
 		log_("page fits: %s" % (ui.page_text.get_content_height() <= ui.page_text.size.y))
 	if d.phase == "final" and main.player.cam.top_level and main.player.locked and ui.sub.visible_characters > 6 and want != "lie": snap("15_end")
+
+func _path_shots(_d: Director) -> void:
+	if main.ui._obj_t < 5.0 and not main.player.locked:
+		for k in ["LETTING", "LIE.", "WAITING"]:
+			if k in main.ui.obj.text and not "How does" in main.ui.obj.text: snap("20_path_" + k.trim_suffix("."))
 
 var _looking := false
 func _look(n: String, from: Vector3, at: Vector3) -> void:
